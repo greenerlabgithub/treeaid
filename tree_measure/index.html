@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>수고 측정기</title>
+  <style>
+    body { font-family: Arial; margin:0; padding:0; background:#f5f5f5; color:#333; }
+    .container { max-width:600px; margin:auto; padding:20px; }
+    header { background:#2c3e50; color:#fff; padding:15px; text-align:center; border-radius:8px 8px 0 0; }
+    .card { background:#fff; border-radius:8px; padding:15px; box-shadow:0 2px 5px rgba(0,0,0,0.1); margin-bottom:20px; }
+    label { display:block; margin:10px 0; font-weight:bold; }
+    input { width:100%; padding:8px; border:1px solid #ddd; border-radius:4px; font-size:16px; }
+    button { width:100%; padding:12px; font-size:16px; color:#fff; background:#3498db; border:none; border-radius:6px; cursor:pointer; margin:10px 0; }
+    button:hover { background:#2980b9; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    .counter { font-size:14px; color:#555; text-align:right; }
+    .result-card { display:none; background:#2c3e50; color:#fff; padding:20px; border-radius:8px; text-align:center; }
+    .result-value { font-size:2.2rem; margin-top:10px; }
+    .video-container { position:relative; width:100%; height:80vh; background:#000; margin:20px 0; }
+    video { position:absolute; top:0; left:0; width:100%; height:100%; object-fit:cover; }
+    .marker { position:absolute; width:16px; height:16px; border:2px solid red; border-radius:50%; transform:translate(-50%,-50%); pointer-events:none; display:none; }
+    .instruction ol { padding-left:20px; margin:0; font-size:14px; line-height:1.5; }
+    .instruction li { margin-bottom:8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header><h1>수고 측정기</h1></header>
+
+    <div class="card instruction">
+      <h3>측정 안내</h3>
+      <ol>
+        <li>‘<span style="color:red">측정 시작</span>’ 버튼을 눌러 카메라 활성화</li>
+        <li><span style="color:red">거리(m), 눈높이(m)</span>를 입력</li>
+        <li>‘<span style="color:red">상단 3회 터치</span>’ 버튼 → 화면에 보이는 나무 상단 지점을 **<span style="color:red">직접 3회 터치</span>**</li>
+        <li>‘<span style="color:red">하단 3회 터치</span>’ 버튼 → 화면에 보이는 나무 바닥 지점을 **<span style="color:red">직접 3회 터치</span>**</li>
+        <li>‘다시 측정하기’로 초기화 후 재측정 가능</li>
+      </ol>
+      <p style="font-size:13px; color:#555;">• 본 측정기는 ±20cm~±30cm의 오차가 발생할 수 있습니다.<br>• 본 측정기는 경사도가 0도 일때 가장 효과적입니다.</p>
+    </div>
+
+    <button id="startButton">측정 시작</button>
+
+    <div class="card">
+      <label>거리 (m):
+        <input type="number" id="distance" placeholder="예: 10" min="0.1" step="0.1">
+      </label>
+      <label>눈높이 (m):
+        <input type="number" id="observerHeight" placeholder="예: 1.6" min="0.1" step="0.01">
+      </label>
+    </div>
+
+    <div class="video-container" id="videoContainer">
+      <video id="video" muted playsinline></video>
+      <div class="marker" id="markerTop"></div>
+      <div class="marker" id="markerBottom"></div>
+    </div>
+
+    <div class="card">
+      <button id="captureTop" disabled>상단 3회 터치</button>
+      <div id="topCounter" class="counter">0/3 회</div>
+      <button id="captureBottom" disabled>하단 3회 터치</button>
+      <div id="bottomCounter" class="counter">0/3 회</div>
+      <button id="resetButton">다시 측정하기</button>
+    </div>
+
+    <div class="result-card" id="resultCard">
+      <h2>최종 나무 높이</h2>
+      <div class="result-value" id="treeHeight">- m</div>
+    </div>
+  </div>
+
+  <script>
+    const vFOV       = 50 * Math.PI/180;
+    const startBtn   = document.getElementById('startButton');
+    const video      = document.getElementById('video');
+    const container  = document.getElementById('videoContainer');
+    const capTop     = document.getElementById('captureTop');
+    const capBottom  = document.getElementById('captureBottom');
+    const topCnt     = document.getElementById('topCounter');
+    const botCnt     = document.getElementById('bottomCounter');
+    const resetBtn   = document.getElementById('resetButton');
+    const distInput  = document.getElementById('distance');
+    const eyeInput   = document.getElementById('observerHeight');
+    const resultCard = document.getElementById('resultCard');
+    const heightEl   = document.getElementById('treeHeight');
+    const markerTop  = document.getElementById('markerTop');
+    const markerBot  = document.getElementById('markerBottom');
+
+    let topYs = [], botYs = [], mode = null;
+
+    startBtn.onclick = async () => {
+      startBtn.disabled = true;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' } });
+        video.srcObject = stream;
+        await video.play();
+        capTop.disabled = false;
+      } catch (e) {
+        alert('카메라 접근 실패: ' + e.message);
+        startBtn.disabled = false;
+      }
+    };
+
+    resetBtn.onclick = () => {
+      topYs = []; botYs = []; mode = null;
+      topCnt.textContent = '0/3 회';
+      botCnt.textContent = '0/3 회';
+      capTop.disabled = true; capBottom.disabled = true; startBtn.disabled = false;
+      distInput.value = eyeInput.value = '';
+      resultCard.style.display = 'none';
+      markerTop.style.display = markerBot.style.display = 'none';
+      if (video.srcObject) {
+        video.srcObject.getTracks().forEach(t=>t.stop());
+        video.srcObject = null;
+      }
+    };
+
+    capTop.onclick = () => { mode='top'; topYs=[]; topCnt.textContent='0/3 회'; capTop.disabled=true; };
+    capBottom.onclick = () => { mode='bottom'; botYs=[]; botCnt.textContent='0/3 회'; capBottom.disabled=true; };
+
+    container.addEventListener('click', e => {
+      if (!mode) return;
+      const rect = container.getBoundingClientRect();
+      const y    = e.clientY - rect.top;
+      if (mode==='top' && topYs.length<3) {
+        topYs.push(y); topCnt.textContent = `${topYs.length}/3 회`;
+        markerTop.style.top = `${y}px`; markerTop.style.left = `${rect.width/2}px`; markerTop.style.display='block';
+        if (topYs.length===3) { capBottom.disabled=false; topCnt.textContent='완료'; mode=null; }
+      } else if (mode==='bottom' && botYs.length<3) {
+        botYs.push(y); botCnt.textContent = `${botYs.length}/3 회`;
+        markerBot.style.top = `${y}px`; markerBot.style.left = `${rect.width/2}px`; markerBot.style.display='block';
+        if (botYs.length===3) { botCnt.textContent='완료'; mode=null; calculateHeight(); }
+      }
+    });
+
+    function calculateHeight() {
+      const d  = parseFloat(distInput.value);
+      const h0 = parseFloat(eyeInput.value);
+      if (isNaN(d)||d<=0) { alert('거리(m)를 입력하세요'); return; }
+      if (isNaN(h0)||h0<=0){ alert('눈높이(m)를 입력하세요'); return; }
+      const vh      = video.getBoundingClientRect().height;
+      const avgTopY = topYs.reduce((a,b)=>a+b,0)/3;
+      const avgBotY = botYs.reduce((a,b)=>a+b,0)/3;
+      const offT    = (vh/2 - avgTopY);
+      const offB    = (vh/2 - avgBotY);
+      const θ_top   = (offT / vh) * vFOV;
+      const θ_bot   = (offB / vh) * vFOV;
+      const height  = h0 + Math.tan(θ_top)*d - Math.tan(θ_bot)*d;
+      heightEl.textContent = height.toFixed(2) + ' m';
+      resultCard.style.display = 'block';
+    }
+  </script>
+</body>
+</html>
+

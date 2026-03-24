@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>수고 측정기 (픽셀 터치)</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f5f5f5; color: #333; }
+    .container { max-width: 600px; margin: auto; padding: 20px; }
+    header { background: #2c3e50; color: #fff; padding: 15px; text-align: center; border-radius: 8px 8px 0 0; }
+    h1 { margin: 0; font-size: 1.8rem; }
+    .video-container { position: relative; width: 100%; padding-top: 56.25%; background: #000; margin-bottom: 20px; }
+    video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; cursor: crosshair; }
+    #overlayFrame { position: absolute; top:20%; left:20%; width:60%; height:60%; border:2px dashed #ffcc00; pointer-events:none; }
+    #centerCrosshair { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); pointer-events:none; }
+    #centerCrosshair::before, #centerCrosshair::after { content:''; position:absolute; background:rgba(255,0,0,0.8); }
+    #centerCrosshair::before { width:20px; height:2px; left:-10px; top:0; }
+    #centerCrosshair::after { width:2px; height:20px; left:-1px; top:-10px; }
+    .card { background:#fff; border-radius:8px; padding:15px; margin-bottom:20px; box-shadow:0 2px 5px rgba(0,0,0,0.1); }
+    button { width:100%; padding:12px; font-size:16px; color:#fff; background:#3498db; border:none; border-radius:6px; cursor:pointer; margin:10px 0; }
+    button:hover { background:#2980b9; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    .counter { font-size:14px; color:#555; text-align:right; margin-top:-10px; margin-bottom:10px; }
+    .result-card { display:none; background:#2c3e50; color:#fff; padding:20px; border-radius:8px; text-align:center; }
+    .result-value { font-size:2.2rem; margin:10px 0; }
+    label { display:block; margin:10px 0; font-weight:bold; }
+    input { width:100%; padding:8px; border:1px solid #ddd; border-radius:4px; font-size:16px; }
+    .instruction { font-size:14px; line-height:1.5; }
+    .instruction ol { padding-left:20px; }
+    .instruction li { margin-bottom:8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header><h1>수고 측정기 (픽셀 터치)</h1></header>
+
+    <div class="card instruction">
+      <h3>측정 안내</h3>
+      <ol>
+        <li>‘<span style="color:red">측정 시작</span>’ 버튼을 눌러 카메라를 활성화합니다.</li>
+        <li>먼저 거리·눈높이·지형 정보는 직접 입력합니다.</li>
+        <li>화면 중앙의 <span style="color:red">+</span>에 나무 상단을 맞추고 아래 ‘상단 3회 터치’ 버튼을 누릅니다.</li>
+        <li>나무 상단에 맞추고 있는 <span style="color:red">+</span>표시를 천천히 <span style="color:red">3번 터치</span>합니다.</li>
+        <li>같은 방법으로 나무 하단을 ‘<span style="color:red">하단 3회 터치</span>’로 측정합니다.</li>
+        <li>잘못된 측정 시 ‘다시 측정하기’ 버튼으로 초기화 후 재측정합니다.</li>
+      </ol>
+    </div>
+
+    <button id="startButton">측정 시작</button>
+
+    <div class="card">
+      <label>거리 (m):<input type="number" id="distance" placeholder="예: 8.3" min="0.1" step="0.1"></label>
+      <label>눈높이 (m):<input type="number" id="observerHeight" placeholder="예: 1.6" min="0.1" step="0.01"></label>
+      <label>지형 경사 (°):<input type="number" id="terrainAngle" placeholder="예: 0" step="0.1"></label>
+    </div>
+
+    <div class="video-container">
+      <video id="video" muted playsinline></video>
+      <div id="overlayFrame"></div>
+      <div id="centerCrosshair"></div>
+    </div>
+
+    <div class="card">
+      <button id="captureTop" disabled>상단 3회 터치</button>
+      <div id="topCounter" class="counter">0/3 회</div>
+      <button id="captureBottom" disabled>하단 3회 터치</button>
+      <div id="bottomCounter" class="counter">0/3 회</div>
+      <button id="resetButton">다시 측정하기</button>
+    </div>
+
+    <div class="result-card" id="resultCard">
+      <h2>최종 나무 높이 (평균값)</h2>
+      <div class="result-value" id="treeHeight">- m</div>
+    </div>
+  </div>
+
+  <script>
+    const startBtn = document.getElementById('startButton');
+    const video = document.getElementById('video');
+    const captureTop = document.getElementById('captureTop');
+    const captureBottom = document.getElementById('captureBottom');
+    const topCounter = document.getElementById('topCounter');
+    const bottomCounter = document.getElementById('bottomCounter');
+    const resetBtn = document.getElementById('resetButton');
+    const distanceInput = document.getElementById('distance');
+    const heightInput = document.getElementById('observerHeight');
+    const terrainInput = document.getElementById('terrainAngle');
+    const resultCard = document.getElementById('resultCard');
+    const treeHeightEl = document.getElementById('treeHeight');
+
+    const vFOV = 50; // 카메라 수직 화각 (°)
+    let topPixels = [], bottomPixels = [], captureMode = null;
+
+    startBtn.onclick = async () => {
+      startBtn.disabled = true;
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      video.srcObject = stream;
+      await video.play();
+      captureTop.disabled = false;
+    };
+
+    resetBtn.onclick = () => {
+      topPixels = []; bottomPixels = [];
+      captureMode = null;
+      topCounter.innerText = '0/3 회';
+      bottomCounter.innerText = '0/3 회';
+      captureTop.disabled = false;
+      captureBottom.disabled = true;
+      distanceInput.value = '';
+      heightInput.value = '';
+      terrainInput.value = '';
+      resultCard.style.display = 'none';
+    };
+
+    captureTop.onclick = () => {
+      captureMode = 'top'; topPixels = [];
+      topCounter.innerText = '0/3 회'; captureTop.disabled = true;
+    };
+
+    captureBottom.onclick = () => {
+      captureMode = 'bottom'; bottomPixels = [];
+      bottomCounter.innerText = '0/3 회'; captureBottom.disabled = true;
+    };
+
+    video.addEventListener('click', e => {
+      if (!captureMode) return;
+      const rect = video.getBoundingClientRect();
+      const y = e.clientY - rect.top;
+      const centerY = rect.height / 2;
+      const offsetPx = centerY - y;
+      if (captureMode === 'top' && topPixels.length < 3) {
+        topPixels.push(offsetPx);
+        topCounter.innerText = `${topPixels.length}/3 회`;
+        if (topPixels.length === 3) { captureBottom.disabled = false; topCounter.innerText = '완료'; captureMode = null; }
+      } else if (captureMode === 'bottom' && bottomPixels.length < 3) {
+        bottomPixels.push(offsetPx);
+        bottomCounter.innerText = `${bottomPixels.length}/3 회`;
+        if (bottomPixels.length === 3) { bottomCounter.innerText = '완료'; captureMode = null; calculateHeight(); }
+      }
+    });
+
+    function calculateHeight() {
+      const d = parseFloat(distanceInput.value);
+      if (isNaN(d)) { alert('거리 값을 정확히 입력해주세요.'); return; }
+      const h0 = parseFloat(heightInput.value);
+      if (isNaN(h0)) { alert('눈높이 값을 정확히 입력해주세요.'); return; }
+      const avgTop = topPixels.reduce((a,b)=>a+b,0)/3;
+      const avgBot = bottomPixels.reduce((a,b)=>a+b,0)/3;
+      const angleTop = (avgTop / video.getBoundingClientRect().height) * vFOV;
+      const angleBot = (avgBot / video.getBoundingClientRect().height) * vFOV;
+      const height = h0 + Math.tan(angleTop * Math.PI/180) * d - Math.tan(angleBot * Math.PI/180) * d;
+      treeHeightEl.innerText = height.toFixed(2) + ' m';
+      resultCard.style.display = 'block';
+    }
+  </script>
+</body>
+</html>

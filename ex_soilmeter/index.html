@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>토양환경 레이더 차트</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <style>
+        /* --- 기존 스타일 동일 --- */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc; color: #1f2937; line-height: 1.6; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .header h1 { font-size: 2.5rem; font-weight: bold; color: #1f2937; margin-bottom: 10px; }
+        .header p { color: #6b7280; font-size: 1.1rem; }
+        .normal-values { background: #e0f2fe; border: 1px solid #0ea5e9; border-radius: 10px; padding: 15px; margin-bottom: 20px; text-align: center; }
+        .normal-values h3 { color: #0369a1; margin-bottom: 10px; }
+        .normal-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; font-size: 0.9rem; color: #0c4a6e; }
+        .quick-select { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .quick-select h3 { font-size: 1.2rem; margin-bottom: 15px; color: #374151; }
+        .quick-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+        .quick-btn { padding: 8px 16px; background: #dbeafe; color: #1e40af; border: none; border-radius: 8px; cursor: pointer; font-size: 0.9rem; transition: all 0.2s; }
+        .quick-btn:hover { background: #bfdbfe; }
+        .main-content { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+        .chart-container { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .chart-title { font-size: 1.2rem; font-weight: 600; margin-bottom: 20px; color: #374151; }
+        .chart-wrapper { position: relative; height: 500px; }
+        .tree-selection { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); height: fit-content; }
+        .selection-title { font-size: 1.2rem; font-weight: 600; margin-bottom: 10px; color: #374151; }
+        .selection-info { font-size: 0.8rem; color: #6b7280; margin-bottom: 15px; }
+        .tree-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 400px; overflow-y: auto; }
+        .tree-btn { padding: 12px; border: 2px solid #e5e7eb; border-radius: 8px; background: white; cursor: pointer; text-align: left; transition: all 0.2s; font-size: 0.85rem; }
+        .tree-btn:hover:not(:disabled) { border-color: #d1d5db; }
+        .tree-btn.selected { border-color: #3b82f6; background: #eff6ff; }
+        .tree-btn:disabled { opacity: 0.5; cursor: not-allowed; background: #f9fafb; }
+        .tree-number { font-weight: 600; margin-bottom: 4px; }
+        .tree-status { font-size: 0.75rem; font-weight: 600; margin-bottom: 2px; }
+        .tree-summary { font-size: 0.7rem; color: #6b7280; }
+        .status-excellent { color: #1d4ed8; }
+        .status-good { color: #059669; }
+        .status-caution { color: #d97706; }
+        .status-danger { color: #dc2626; }
+        .selected-trees-info { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-top: 20px; }
+        .selected-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 15px; }
+        .selected-tree-card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 15px; }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .card-title { font-weight: 600; }
+        .color-indicator { width: 16px; height: 16px; border-radius: 50%; }
+        .card-status { font-size: 0.9rem; font-weight: 600; margin-bottom: 10px; }
+        .parameter-values { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 0.85rem; }
+        .parameter-row { display: flex; justify-content: space-between; padding: 2px 0; }
+        .value-good { color: #059669; }
+        .value-bad { color: #dc2626; }
+        .value-caution { color: #d97706; }
+        .warning-box { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 6px; padding: 8px; margin-top: 8px; font-size: 0.75rem; color: #92400e; }
+        .guide { background: #eff6ff; padding: 15px; border-radius: 10px; margin-top: 20px; }
+        .guide h4 { font-weight: 600; color: #1e40af; margin-bottom: 10px; }
+        .guide ul { color: #1e40af; font-size: 0.9rem; padding-left: 20px; }
+        .guide li { margin-bottom: 5px; }
+        @media (max-width: 1024px) {
+            .main-content { grid-template-columns: 1fr; }
+            .selected-grid { grid-template-columns: 1fr; }
+            .normal-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>토양환경 레이더 차트</h1>
+            <p>EC, 수분, 토양온도, pH 값을 종합 분석</p>
+        </div>
+        <div class="normal-values">
+            <h3>📊 정상 기준값</h3>
+            <div class="normal-grid">
+                <div><strong>EC:</strong> 0.15 dS/m</div>
+                <div><strong>수분:</strong> 20%</div>
+                <div><strong>토양온도:</strong> 27°C</div>
+                <div><strong>pH:</strong> 6.8</div>
+            </div>
+        </div>
+        <div class="quick-select">
+            <h3>빠른 비교</h3>
+            <div class="quick-buttons">
+                <button class="quick-btn" onclick="setComparisonSet([3, 5, 13, 14])">높은 EC 그룹</button>
+                <button class="quick-btn" onclick="setComparisonSet([6, 7, 9, 10])">낮은 수분 그룹</button>
+                <button class="quick-btn" onclick="setComparisonSet([20, 21, 17, 8])">높은 온도 그룹</button>
+                <button class="quick-btn" onclick="setComparisonSet([3, 14, 1, 12])">적정 pH 그룹</button>
+                <button class="quick-btn" onclick="setComparisonSet([1, 8, 12, 16])">균형잡힌 그룹</button>
+                <button class="quick-btn" onclick="setComparisonSet([])">모두 해제</button>
+            </div>
+        </div>
+        <div class="main-content">
+            <div class="chart-container">
+                <div class="chart-title">
+                    토양환경 종합 비교
+                    <span id="selected-count" style="font-size: 0.9rem; color: #6b7280;">(3개 수목 선택됨)</span>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="radarChart"></canvas>
+                </div>
+            </div>
+            <div class="tree-selection">
+                <div class="selection-title">수목 선택</div>
+                <div class="selection-info">최대 6개까지 선택 가능 (<span id="count-display">3</span>/6)</div>
+                <div class="tree-grid" id="treeGrid">
+                    <!-- JavaScript로 동적 생성 -->
+                </div>
+            </div>
+        </div>
+        <div class="selected-trees-info" id="selectedTreesInfo">
+            <h3 style="margin-bottom: 15px;">선택된 수목 토양환경 상세 정보</h3>
+            <div class="selected-grid" id="selectedGrid">
+                <!-- JavaScript로 동적 생성 -->
+            </div>
+        </div>
+        <div class="guide">
+            <h4>🌱 토양환경 레이더 차트 해석법</h4>
+            <ul>
+                <li><strong>EC (전기전도도):</strong> 낮을수록 좋음 (염분 농도). 기준값 0.15보다 높으면 염해 위험</li>
+                <li><strong>수분:</strong> 높을수록 좋음 (토양 습도). 기준값 20% 이상이 적정</li>
+                <li><strong>토양온도:</strong> 기준값 27°C 근처가 적정. 너무 높거나 낮으면 성장 저해</li>
+                <li><strong>pH:</strong> 기준값 6.8 근처가 적정. 산성/알칼리성 모두 문제 가능</li>
+                <li>정상값 기준선에서 멀어질수록 관리가 필요한 상태입니다</li>
+            </ul>
+        </div>
+    </div>
+    <script>
+        // 데이터 및 기본 변수
+        const soilData = [
+            {id: 1, ec: 0.39, moisture: 26.6, temperature: 26.2, ph: 6.5},
+            {id: 2, ec: 0.32, moisture: 26.1, temperature: 26.5, ph: 6.5},
+            {id: 3, ec: 0.59, moisture: 39.3, temperature: 26.5, ph: 6.7},
+            {id: 4, ec: 0.32, moisture: 31.8, temperature: 25.3, ph: 6.5},
+            {id: 5, ec: 0.67, moisture: 34.2, temperature: 26.4, ph: 6.3},
+            {id: 6, ec: 0.21, moisture: 24.5, temperature: 25.0, ph: 6.0},
+            {id: 7, ec: 0.27, moisture: 23.9, temperature: 26.8, ph: 6.2},
+            {id: 8, ec: 0.50, moisture: 34.0, temperature: 26.7, ph: 6.6},
+            {id: 9, ec: 0.22, moisture: 24.6, temperature: 25.5, ph: 6.0},
+            {id: 10, ec: 0.16, moisture: 26.9, temperature: 25.5, ph: 6.0},
+            {id: 11, ec: 0.22, moisture: 24.6, temperature: 25.0, ph: 6.0},
+            {id: 12, ec: 0.40, moisture: 27.4, temperature: 25.0, ph: 6.5},
+            {id: 13, ec: 0.71, moisture: 35.9, temperature: 25.6, ph: 6.4},
+            {id: 14, ec: 0.51, moisture: 37.2, temperature: 24.8, ph: 6.7},
+            {id: 15, ec: 0.40, moisture: 25.0, temperature: 24.0, ph: 6.5},
+            {id: 16, ec: 0.26, moisture: 24.6, temperature: 25.9, ph: 6.5},
+            {id: 17, ec: 0.49, moisture: 24.2, temperature: 27.3, ph: 6.6},
+            {id: 18, ec: 0.58, moisture: 32.0, temperature: 25.5, ph: 6.6},
+            {id: 19, ec: 0.59, moisture: 21.8, temperature: 24.4, ph: 6.3},
+            {id: 20, ec: 0.46, moisture: 34.1, temperature: 28.2, ph: 6.4},
+            {id: 21, ec: 0.34, moisture: 35.9, temperature: 30.0, ph: 6.4}
+        ];
+        const normalValues = { ec: 0.15, moisture: 20, temperature: 27, ph: 6.8 };
+        let selectedTrees = [1, 8, 13];
+        let radarChart = null;
+        const colors = [
+            '#8884d8', '#82ca9d', '#ffc658', '#ff7c7c', '#8dd1e1',
+            '#d084d0', '#ffb347', '#87ceeb', '#dda0dd', '#98fb98'
+        ];
+
+        // 정규화 함수
+        function scaleEC(ec) { return ec * 50; }
+        function scalePH(ph) { return (ph - 6.0) * 25; } // 6.0~8.0 => 0~50
+
+        // (기존 상태 평가 함수, 매개변수 상태 등은 동일…)
+
+        function getSoilStatus(tree) {
+            let issues = []; let score = 0;
+            if (tree.ec > 0.6) { issues.push('EC 과다'); score += 0; }
+            else if (tree.ec > 0.4) { issues.push('EC 높음'); score += 25; }
+            else if (tree.ec > 0.2) { score += 50; }
+            else { score += 75; }
+            if (tree.moisture < 20) { issues.push('수분 부족'); score += 0; }
+            else if (tree.moisture < 25) { score += 25; }
+            else if (tree.moisture < 30) { score += 50; }
+            else { score += 75; }
+            const tempDiff = Math.abs(tree.temperature - 27);
+            if (tempDiff > 3) { issues.push('온도 부적정'); score += 0; }
+            else if (tempDiff > 2) { score += 25; }
+            else if (tempDiff > 1) { score += 50; }
+            else { score += 75; }
+            const phDiff = Math.abs(tree.ph - 6.8);
+            if (phDiff > 0.5) { issues.push('pH 부적정'); score += 0; }
+            else if (phDiff > 0.3) { score += 25; }
+            else if (phDiff > 0.2) { score += 50; }
+            else { score += 75; }
+            const avgScore = score / 4;
+            let status = '양호'; let statusClass = 'status-good';
+            if (avgScore < 25) { status = '위험'; statusClass = 'status-danger'; }
+            else if (avgScore < 40 || issues.length >= 2) { status = '주의'; statusClass = 'status-caution'; }
+            else if (avgScore >= 60) { status = '우수'; statusClass = 'status-excellent'; }
+            return { status, statusClass, issues, score: avgScore.toFixed(0) };
+        }
+        function getParameterStatus(value, param) {
+            switch(param) {
+                case 'ec': if (value > 0.6) return 'value-bad'; if (value > 0.4) return 'value-caution'; if (value <= 0.2) return 'value-good'; return '';
+                case 'moisture': if (value < 20) return 'value-bad'; if (value < 25) return 'value-caution'; if (value >= 30) return 'value-good'; return '';
+                case 'temperature':
+                    const tempDiff = Math.abs(value - 27);
+                    if (tempDiff > 3) return 'value-bad';
+                    if (tempDiff > 2) return 'value-caution';
+                    if (tempDiff <= 1) return 'value-good';
+                    return '';
+                case 'ph':
+                    const phDiff = Math.abs(value - 6.8);
+                    if (phDiff > 0.5) return 'value-bad';
+                    if (phDiff > 0.3) return 'value-caution';
+                    if (phDiff <= 0.2) return 'value-good';
+                    return '';
+                default: return '';
+            }
+        }
+        function toggleTreeSelection(treeId) {
+            if (selectedTrees.includes(treeId)) selectedTrees = selectedTrees.filter(id => id !== treeId);
+            else if (selectedTrees.length < 6) selectedTrees.push(treeId);
+            updateUI();
+        }
+        function setComparisonSet(trees) { selectedTrees = trees; updateUI(); }
+        function updateUI() {
+            updateTreeGrid();
+            updateSelectedInfo();
+            updateChart();
+            updateCounts();
+        }
+        function updateTreeGrid() {
+            const grid = document.getElementById('treeGrid');
+            grid.innerHTML = '';
+            soilData.forEach(tree => {
+                const soilStatus = getSoilStatus(tree);
+                const isSelected = selectedTrees.includes(tree.id);
+                const isDisabled = !isSelected && selectedTrees.length >= 6;
+                const button = document.createElement('button');
+                button.className = `tree-btn ${isSelected ? 'selected' : ''}`;
+                button.disabled = isDisabled;
+                button.onclick = () => toggleTreeSelection(tree.id);
+                button.innerHTML = `
+                    <div class="tree-number">${tree.id}번</div>
+                    <div class="tree-status ${soilStatus.statusClass}">${soilStatus.status}</div>
+                    <div class="tree-summary">종합점수: ${soilStatus.score}점</div>
+                    ${soilStatus.issues.length > 0 ? `<div class="tree-summary" style="color: #dc2626;">⚠️ ${soilStatus.issues.join(', ')}</div>` : ''}
+                `;
+                grid.appendChild(button);
+            });
+        }
+        function updateSelectedInfo() {
+            const container = document.getElementById('selectedTreesInfo');
+            const grid = document.getElementById('selectedGrid');
+            if (selectedTrees.length === 0) {
+                container.style.display = 'none';
+                return;
+            }
+            container.style.display = 'block';
+            grid.innerHTML = '';
+            selectedTrees.forEach((treeId, index) => {
+                const tree = soilData.find(t => t.id === treeId);
+                const soilStatus = getSoilStatus(tree);
+                const card = document.createElement('div');
+                card.className = 'selected-tree-card';
+                card.innerHTML = `
+                    <div class="card-header">
+                        <div class="card-title">${tree.id}번 수목</div>
+                        <div class="color-indicator" style="background-color: ${colors[index % colors.length]}"></div>
+                    </div>
+                    <div class="card-status ${soilStatus.statusClass}">
+                        상태: ${soilStatus.status} (종합점수: ${soilStatus.score}점)
+                    </div>
+                    <div class="parameter-values">
+                        <div class="parameter-row">
+                            <span>EC:</span>
+                            <span class="${getParameterStatus(tree.ec, 'ec')}">${tree.ec} dS/m</span>
+                        </div>
+                        <div class="parameter-row">
+                            <span>수분:</span>
+                            <span class="${getParameterStatus(tree.moisture, 'moisture')}">${tree.moisture}%</span>
+                        </div>
+                        <div class="parameter-row">
+                            <span>토양온도:</span>
+                            <span class="${getParameterStatus(tree.temperature, 'temperature')}">${tree.temperature}°C</span>
+                        </div>
+                        <div class="parameter-row">
+                            <span>pH:</span>
+                            <span class="${getParameterStatus(tree.ph, 'ph')}">${tree.ph}</span>
+                        </div>
+                    </div>
+                    ${soilStatus.issues.length > 0 ? `
+                        <div class="warning-box">
+                            ⚠️ 주의사항: ${soilStatus.issues.join(', ')}
+                        </div>
+                    ` : ''}
+                `;
+                grid.appendChild(card);
+            });
+        }
+        function updateCounts() {
+            document.getElementById('selected-count').textContent = `(${selectedTrees.length}개 수목 선택됨)`;
+            document.getElementById('count-display').textContent = selectedTrees.length;
+        }
+
+        // 차트 업데이트 (EC, pH 모두 정규화)
+        function updateChart() {
+            if (radarChart) radarChart.destroy();
+            if (selectedTrees.length === 0) return;
+            const ctx = document.getElementById('radarChart').getContext('2d');
+            const datasets = [
+                {
+                    label: '정상값 기준',
+                    data: [
+                        scaleEC(normalValues.ec),
+                        normalValues.moisture,
+                        normalValues.temperature,
+                        scalePH(normalValues.ph)
+                    ],
+                    borderColor: '#666',
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                    pointRadius: 0
+                }
+            ];
+            selectedTrees.forEach((treeId, index) => {
+                const tree = soilData.find(t => t.id === treeId);
+                const color = colors[index % colors.length];
+                datasets.push({
+                    label: `${treeId}번 수목`,
+                    data: [
+                        scaleEC(tree.ec),
+                        tree.moisture,
+                        tree.temperature,
+                        scalePH(tree.ph)
+                    ],
+                    borderColor: color,
+                    backgroundColor: color + '20',
+                    borderWidth: 2,
+                    pointRadius: 4,
+                    pointBackgroundColor: color
+                });
+            });
+            radarChart = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['EC(정규화)', '수분 (%)', '토양온도 (°C)', 'pH(정규화)'],
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        r: {
+                            beginAtZero: true,
+                            min: 0,
+                            max: 50,
+                            ticks: { font: { size: 10 }},
+                            grid: { color: '#e5e7eb' },
+                            pointLabels: { font: { size: 11, weight: '600' }}
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { padding: 20, font: { size: 12 } }
+                        }
+                    }
+                }
+            });
+        }
+        window.onload = function() { updateUI(); };
+    </script>
+</body>
+</html>

@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>수목 활력도 레이더 차트</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8fafc;
+            color: #1f2937;
+            line-height: 1.6;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #1f2937;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            color: #6b7280;
+            font-size: 1.1rem;
+        }
+        
+        .quick-select {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+        }
+        
+        .quick-select h3 {
+            font-size: 1.2rem;
+            margin-bottom: 15px;
+            color: #374151;
+        }
+        
+        .quick-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        
+        .quick-btn {
+            padding: 8px 16px;
+            background: #dbeafe;
+            color: #1e40af;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+        
+        .quick-btn:hover {
+            background: #bfdbfe;
+        }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+        }
+        
+        .chart-container {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+        
+        .chart-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: #374151;
+        }
+        
+        .chart-wrapper {
+            position: relative;
+            height: 500px;
+        }
+        
+        .tree-selection {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            height: fit-content;
+        }
+        
+        .selection-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #374151;
+        }
+        
+        .selection-info {
+            font-size: 0.8rem;
+            color: #6b7280;
+            margin-bottom: 15px;
+        }
+        
+        .tree-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .tree-btn {
+            padding: 12px;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            background: white;
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.2s;
+            font-size: 0.85rem;
+        }
+        
+        .tree-btn:hover:not(:disabled) {
+            border-color: #d1d5db;
+        }
+        
+        .tree-btn.selected {
+            border-color: #3b82f6;
+            background: #eff6ff;
+        }
+        
+        .tree-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            background: #f9fafb;
+        }
+        
+        .tree-number {
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        
+        .tree-status {
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+        
+        .tree-avg {
+            font-size: 0.75rem;
+            color: #6b7280;
+            margin-bottom: 2px;
+        }
+        
+        .tree-range {
+            font-size: 0.7rem;
+            color: #9ca3af;
+        }
+        
+        .status-excellent { color: #1d4ed8; }
+        .status-good { color: #059669; }
+        .status-caution { color: #d97706; }
+        .status-danger { color: #dc2626; }
+        
+        .selected-trees-info {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            margin-top: 20px;
+        }
+        
+        .selected-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 15px;
+        }
+        
+        .selected-tree-card {
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 15px;
+        }
+        
+        .card-header {
+            display: flex;
+            justify-content: between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        
+        .card-title {
+            font-weight: 600;
+        }
+        
+        .color-indicator {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+        }
+        
+        .card-status {
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+        
+        .direction-values {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px;
+            font-size: 0.85rem;
+        }
+        
+        .direction-row {
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        .value-good { color: #059669; }
+        .value-bad { color: #dc2626; }
+        
+        .warning-box {
+            background: #fef3c7;
+            border: 1px solid #f59e0b;
+            border-radius: 6px;
+            padding: 8px;
+            margin-top: 8px;
+            font-size: 0.75rem;
+            color: #92400e;
+        }
+        
+        .guide {
+            background: #eff6ff;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+        
+        .guide h4 {
+            font-weight: 600;
+            color: #1e40af;
+            margin-bottom: 10px;
+        }
+        
+        .guide ul {
+            color: #1e40af;
+            font-size: 0.9rem;
+            padding-left: 20px;
+        }
+        
+        .guide li {
+            margin-bottom: 5px;
+        }
+        
+        @media (max-width: 1024px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+            
+            .selected-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 헤더 -->
+        <div class="header">
+            <h1>수목 활력도 레이더 차트</h1>
+            <p>방향별 활력도를 한눈에 비교 (정상 기준값: 85.0)</p>
+        </div>
+        
+        <!-- 빠른 선택 -->
+        <div class="quick-select">
+            <h3>빠른 비교</h3>
+            <div class="quick-buttons">
+                <button class="quick-btn" onclick="setComparisonSet([8, 21, 9, 6])">우수 vs 주의</button>
+                <button class="quick-btn" onclick="setComparisonSet([1, 2, 16, 17])">평균적 수목들</button>
+                <button class="quick-btn" onclick="setComparisonSet([3, 6, 9, 14])">문제 수목들</button>
+                <button class="quick-btn" onclick="setComparisonSet([4, 7, 8, 21])">상위 수목들</button>
+                <button class="quick-btn" onclick="setComparisonSet([])">모두 해제</button>
+            </div>
+        </div>
+        
+        <!-- 메인 컨텐츠 -->
+        <div class="main-content">
+            <!-- 레이더 차트 -->
+            <div class="chart-container">
+                <div class="chart-title">
+                    방향별 활력도 비교 
+                    <span id="selected-count" style="font-size: 0.9rem; color: #6b7280;">(3개 수목 선택됨)</span>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="radarChart"></canvas>
+                </div>
+            </div>
+            
+            <!-- 수목 선택 패널 -->
+            <div class="tree-selection">
+                <div class="selection-title">수목 선택</div>
+                <div class="selection-info">최대 6개까지 선택 가능 (<span id="count-display">3</span>/6)</div>
+                <div class="tree-grid" id="treeGrid">
+                    <!-- JavaScript로 동적 생성 -->
+                </div>
+            </div>
+        </div>
+        
+        <!-- 선택된 수목 상세 정보 -->
+        <div class="selected-trees-info" id="selectedTreesInfo">
+            <h3 style="margin-bottom: 15px;">선택된 수목 상세 정보</h3>
+            <div class="selected-grid" id="selectedGrid">
+                <!-- JavaScript로 동적 생성 -->
+            </div>
+        </div>
+        
+        <!-- 사용법 안내 -->
+        <div class="guide">
+            <h4>💡 레이더 차트 사용법</h4>
+            <ul>
+                <li>점선 원은 정상값(85) 기준선입니다</li>
+                <li>각 색상 선은 선택된 수목의 방향별 활력도를 나타냅니다</li>
+                <li>바깥쪽으로 갈수록 활력도가 높고, 안쪽으로 갈수록 낮습니다</li>
+                <li>기준선보다 안쪽에 있으면 주의가 필요한 상태입니다</li>
+                <li>도형이 찌그러질수록 방향별 편차가 큰 것입니다</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // 수목 데이터
+        const treeData = [
+            {id: 1, east: 86.8, west: 84.5, south: 87.4, north: 82.3},
+            {id: 2, east: 84.3, west: 80.5, south: 83.4, north: 82.5},
+            {id: 3, east: 80.8, west: 85.3, south: 84.4, north: 73.5},
+            {id: 4, east: 86.9, west: 80.8, south: 91.2, north: 85.0},
+            {id: 5, east: 87.6, west: 86.1, south: 82.9, north: 75.7},
+            {id: 6, east: 87.7, west: 74.9, south: 75.3, north: 83.5},
+            {id: 7, east: 87.8, west: 76.0, south: 90.9, north: 78.4},
+            {id: 8, east: 91.6, west: 92.3, south: 87.1, north: 85.1},
+            {id: 9, east: 88.0, west: 68.9, south: 80.1, north: 82.4},
+            {id: 10, east: 74.7, west: 91.5, south: 86.3, north: 86.4},
+            {id: 11, east: 77.5, west: 89.1, south: 75.7, north: 77.4},
+            {id: 12, east: 81.0, west: 85.7, south: 89.4, north: 89.2},
+            {id: 13, east: 81.3, west: 88.8, south: 75.4, north: 87.7},
+            {id: 14, east: 82.6, west: 87.5, south: 79.0, north: 75.2},
+            {id: 15, east: 82.7, west: 75.7, south: 84.7, north: 81.5},
+            {id: 16, east: 84.7, west: 85.7, south: 85.3, north: 79.5},
+            {id: 17, east: 85.5, west: 78.9, south: 83.3, north: 84.5},
+            {id: 18, east: 87.6, west: 86.1, south: 82.9, north: 75.7},
+            {id: 19, east: 87.7, west: 74.9, south: 75.3, north: 83.5},
+            {id: 20, east: 87.8, west: 76.0, south: 90.9, north: 78.4},
+            {id: 21, east: 91.6, west: 92.3, south: 87.1, north: 85.1}
+        ];
+
+        const normalValue = 85.0;
+        let selectedTrees = [1, 8, 9]; // 기본 선택
+        let radarChart = null;
+
+        // 색상 팔레트
+        const colors = [
+            '#8884d8', '#82ca9d', '#ffc658', '#ff7c7c', '#8dd1e1', 
+            '#d084d0', '#ffb347', '#87ceeb', '#dda0dd', '#98fb98'
+        ];
+
+        // 수목 상태 계산
+        function getTreeStatus(tree) {
+            const values = [tree.east, tree.west, tree.south, tree.north];
+            const avg = values.reduce((a, b) => a + b, 0) / 4;
+            const minValue = Math.min(...values);
+            
+            let status = '양호';
+            let statusClass = 'status-good';
+            
+            if (minValue < 75) {
+                status = '위험';
+                statusClass = 'status-danger';
+            } else if (minValue < 80 || avg < 82) {
+                status = '주의';
+                statusClass = 'status-caution';
+            } else if (avg >= 88) {
+                status = '우수';
+                statusClass = 'status-excellent';
+            }
+            
+            return { 
+                status, 
+                statusClass, 
+                avg: avg.toFixed(1), 
+                min: minValue, 
+                max: Math.max(...values) 
+            };
+        }
+
+        // 수목 선택 토글
+        function toggleTreeSelection(treeId) {
+            if (selectedTrees.includes(treeId)) {
+                selectedTrees = selectedTrees.filter(id => id !== treeId);
+            } else if (selectedTrees.length < 6) {
+                selectedTrees.push(treeId);
+            }
+            updateUI();
+        }
+
+        // 비교 세트 설정
+        function setComparisonSet(trees) {
+            selectedTrees = trees;
+            updateUI();
+        }
+
+        // UI 업데이트
+        function updateUI() {
+            updateTreeGrid();
+            updateSelectedInfo();
+            updateChart();
+            updateCounts();
+        }
+
+        // 수목 그리드 업데이트
+        function updateTreeGrid() {
+            const grid = document.getElementById('treeGrid');
+            grid.innerHTML = '';
+            
+            treeData.forEach(tree => {
+                const treeStatus = getTreeStatus(tree);
+                const isSelected = selectedTrees.includes(tree.id);
+                const isDisabled = !isSelected && selectedTrees.length >= 6;
+                
+                const button = document.createElement('button');
+                button.className = `tree-btn ${isSelected ? 'selected' : ''}`;
+                button.disabled = isDisabled;
+                button.onclick = () => toggleTreeSelection(tree.id);
+                
+                button.innerHTML = `
+                    <div class="tree-number">${tree.id}번</div>
+                    <div class="tree-status ${treeStatus.statusClass}">${treeStatus.status}</div>
+                    <div class="tree-avg">평균: ${treeStatus.avg}</div>
+                    <div class="tree-range">${treeStatus.min}~${treeStatus.max}</div>
+                `;
+                
+                grid.appendChild(button);
+            });
+        }
+
+        // 선택된 수목 정보 업데이트
+        function updateSelectedInfo() {
+            const container = document.getElementById('selectedTreesInfo');
+            const grid = document.getElementById('selectedGrid');
+            
+            if (selectedTrees.length === 0) {
+                container.style.display = 'none';
+                return;
+            }
+            
+            container.style.display = 'block';
+            grid.innerHTML = '';
+            
+            selectedTrees.forEach((treeId, index) => {
+                const tree = treeData.find(t => t.id === treeId);
+                const treeStatus = getTreeStatus(tree);
+                
+                const card = document.createElement('div');
+                card.className = 'selected-tree-card';
+                
+                const problemDirections = [
+                    { dir: '동쪽', val: tree.east },
+                    { dir: '서쪽', val: tree.west },
+                    { dir: '남쪽', val: tree.south },
+                    { dir: '북쪽', val: tree.north }
+                ].filter(item => item.val < 80);
+                
+                card.innerHTML = `
+                    <div class="card-header">
+                        <div class="card-title">${tree.id}번 수목</div>
+                        <div class="color-indicator" style="background-color: ${colors[index % colors.length]}"></div>
+                    </div>
+                    <div class="card-status ${treeStatus.statusClass}">
+                        상태: ${treeStatus.status} (평균: ${treeStatus.avg})
+                    </div>
+                    <div class="direction-values">
+                        <div class="direction-row">
+                            <span>동쪽:</span>
+                            <span class="${tree.east >= normalValue ? 'value-good' : 'value-bad'}">${tree.east}</span>
+                        </div>
+                        <div class="direction-row">
+                            <span>서쪽:</span>
+                            <span class="${tree.west >= normalValue ? 'value-good' : 'value-bad'}">${tree.west}</span>
+                        </div>
+                        <div class="direction-row">
+                            <span>남쪽:</span>
+                            <span class="${tree.south >= normalValue ? 'value-good' : 'value-bad'}">${tree.south}</span>
+                        </div>
+                        <div class="direction-row">
+                            <span>북쪽:</span>
+                            <span class="${tree.north >= normalValue ? 'value-good' : 'value-bad'}">${tree.north}</span>
+                        </div>
+                    </div>
+                    ${problemDirections.length > 0 ? `
+                        <div class="warning-box">
+                            ⚠️ 주의필요: ${problemDirections.map(item => `${item.dir}(${item.val})`).join(', ')}
+                        </div>
+                    ` : ''}
+                `;
+                
+                grid.appendChild(card);
+            });
+        }
+
+        // 카운트 업데이트
+        function updateCounts() {
+            document.getElementById('selected-count').textContent = `(${selectedTrees.length}개 수목 선택됨)`;
+            document.getElementById('count-display').textContent = selectedTrees.length;
+        }
+
+        // 차트 업데이트
+        function updateChart() {
+            if (radarChart) {
+                radarChart.destroy();
+            }
+            
+            if (selectedTrees.length === 0) {
+                return;
+            }
+            
+            const ctx = document.getElementById('radarChart').getContext('2d');
+            
+            // 데이터셋 생성
+            const datasets = [
+                // 정상값 기준선
+                {
+                    label: '정상값 기준',
+                    data: [normalValue, normalValue, normalValue, normalValue],
+                    borderColor: '#666',
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                    pointRadius: 0
+                }
+            ];
+            
+            // 선택된 수목 데이터
+            selectedTrees.forEach((treeId, index) => {
+                const tree = treeData.find(t => t.id === treeId);
+                const color = colors[index % colors.length];
+                
+                datasets.push({
+                    label: `${treeId}번 수목`,
+                    data: [tree.east, tree.south, tree.west, tree.north], // 시계방향
+                    borderColor: color,
+                    backgroundColor: color + '20', // 투명도 추가
+                    borderWidth: 2,
+                    pointRadius: 4,
+                    pointBackgroundColor: color
+                });
+            });
+            
+            radarChart = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['동쪽', '남쪽', '서쪽', '북쪽'],
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        r: {
+                            beginAtZero: false,
+                            min: 65,
+                            max: 95,
+                            ticks: {
+                                stepSize: 5,
+                                font: {
+                                    size: 10
+                                }
+                            },
+                            grid: {
+                                color: '#e5e7eb'
+                            },
+                            pointLabels: {
+                                font: {
+                                    size: 12,
+                                    weight: '600'
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                padding: 20,
+                                font: {
+                                    size: 12
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 초기화
+        window.onload = function() {
+            updateUI();
+        };
+    </script>
+</body>
+</html>

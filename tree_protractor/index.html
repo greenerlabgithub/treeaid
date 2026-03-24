@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"/>
+  <title>각도기 오버레이</title>
+  <style>
+    html, body {
+      margin: 0; padding: 0;
+      width: 100vw; height: 100vh;
+      overflow: hidden;
+      background: #000;
+    }
+    #camera-container {
+      position: relative;
+      width: 100%; height: 100%;
+    }
+    video, canvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+    }
+    canvas {
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="camera-container">
+    <video id="video" autoplay playsinline></video>
+    <canvas id="overlay"></canvas>
+  </div>
+
+  <script>
+    const video  = document.getElementById('video');
+    const canvas = document.getElementById('overlay');
+    const ctx    = canvas.getContext('2d');
+    // 매우 밝은 노란색 (완전 불투명)
+    const gaugeColor = '#ffff00';
+
+    // 1) 카메라 실행
+    async function startCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: false
+        });
+        video.srcObject = stream;
+      } catch (e) {
+        alert('카메라 사용 불가: ' + e.message);
+      }
+    }
+
+    // 2) 캔버스 크기 동기화 & 그리기
+    function resizeAndDraw() {
+      const w = video.clientWidth;
+      const h = video.clientHeight;
+      canvas.width  = w;
+      canvas.height = h;
+      drawProtractor(w, h);
+    }
+
+    // 3) 반달 프로트랙터 그리기
+    function drawProtractor(w, h) {
+      ctx.clearRect(0, 0, w, h);
+
+      const cx = w / 2;
+      const r  = (w / 2) * 0.9;
+      const offsetY = r * 0.1;
+      const cy = h - offsetY;
+
+      const majorTick = r * 0.05;  // 10° 눈금 길이
+      const minorTick = r * 0.03;  // 5° 눈금 길이
+      const labelFont = Math.round(r * 0.05);
+      const labelGap  = majorTick + labelFont;
+
+      // a) 반원 외곽
+      ctx.beginPath();
+      for (let deg = 0; deg <= 180; deg += 1) {
+        const rad = deg * Math.PI / 180;
+        const x = cx + r * Math.cos(rad);
+        const y = cy - r * Math.sin(rad);
+        if (deg === 0) ctx.moveTo(x, y);
+        else           ctx.lineTo(x, y);
+      }
+      ctx.lineWidth   = 4;
+      ctx.strokeStyle = gaugeColor;
+      ctx.stroke();
+
+      // b) 작은 눈금 (5° 단위)
+      ctx.strokeStyle = gaugeColor;
+      ctx.lineWidth   = 1;
+      for (let deg = 5; deg < 180; deg += 10) {
+        const rad = deg * Math.PI / 180;
+        const xO = cx + r * Math.cos(rad);
+        const yO = cy - r * Math.sin(rad);
+        const xI = cx + (r - minorTick) * Math.cos(rad);
+        const yI = cy - (r - minorTick) * Math.sin(rad);
+        ctx.beginPath();
+        ctx.moveTo(xO, yO);
+        ctx.lineTo(xI, yI);
+        ctx.stroke();
+      }
+
+      // c) 큰 눈금 + 숫자 (10° 단위)
+      ctx.strokeStyle  = gaugeColor;
+      ctx.fillStyle    = gaugeColor;
+      ctx.lineWidth    = 2;
+      ctx.textAlign    = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font         = `${labelFont}px Arial`;
+      for (let deg = 0; deg <= 180; deg += 10) {
+        const rad = deg * Math.PI / 180;
+        const xO = cx + r * Math.cos(rad);
+        const yO = cy - r * Math.sin(rad);
+        const xI = cx + (r - majorTick) * Math.cos(rad);
+        const yI = cy - (r - majorTick) * Math.sin(rad);
+
+        // 눈금선
+        ctx.beginPath();
+        ctx.moveTo(xO, yO);
+        ctx.lineTo(xI, yI);
+        ctx.stroke();
+
+        // 숫자 라벨
+        const xT = cx + (r - labelGap) * Math.cos(rad);
+        const yT = cy - (r - labelGap) * Math.sin(rad);
+        ctx.fillText(`${deg}°`, xT, yT);
+      }
+
+      // d) Powered by TreeAiD (숫자 폰트 대비 110% 크기, arc 중앙 하단 바로 위)
+      const pbFont = Math.round(labelFont * 1.1);
+      ctx.font         = `${pbFont}px Arial`;
+      ctx.fillStyle    = gaugeColor;
+      ctx.textAlign    = 'center';
+      ctx.textBaseline = 'middle';
+      // arc 중앙 위쪽에 배치: cy - r*0.15
+      ctx.fillText('Powered by TreeAiD', cx, cy - r * 0.15);
+    }
+
+    // 이벤트 등록
+    video.addEventListener('loadedmetadata', resizeAndDraw);
+    window.addEventListener('resize', resizeAndDraw);
+
+    startCamera();
+  </script>
+</body>
+</html>

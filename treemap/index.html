@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>수목 위치 지도</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #F6F6F6;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .header {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+        }
+        
+        .header h1 {
+            font-size: 2.5rem;
+            margin: 0;
+            text-shadow: none;
+        }
+        
+        .header p {
+            font-size: 1.1rem;
+            margin-top: 10px;
+            opacity: 0.7;
+        }
+        
+        .map-container {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+        
+        #map {
+            height: 600px;
+            width: 100%;
+        }
+        
+        .info-panel {
+            background: rgba(255,255,255,0.95);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            backdrop-filter: blur(10px);
+        }
+        
+        .info-panel h3 {
+            color: #333;
+            margin-top: 0;
+            font-size: 1.3rem;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        
+        .stat-item {
+            background-color: #21b39c;
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .stat-number {
+            font-size: 2rem;
+            font-weight: bold;
+            display: block;
+        }
+        
+        .stat-label {
+            font-size: 0.9rem;
+            opacity: 0.9;
+        }
+        
+        .legend {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(255,255,255,0.9);
+            padding: 10px;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            z-index: 1000;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 5px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        
+        .group1 { background-color: #2E8B57; }
+        .group2 { background-color: #FF6347; }
+        
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+            
+            .header h1 {
+                font-size: 2rem;
+            }
+            
+            #map {
+                height: 400px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🌳 수목 위치 관리 시스템</h1>
+            <p>지역별 수목 분포 현황을 확인하세요</p>
+        </div>
+        
+        <div class="map-container">
+            <div id="map"></div>
+            <div class="legend">
+                <div class="legend-item">
+                    <div class="legend-color group1"></div>
+                    <span>그룹 1 (22개)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color group2"></div>
+                    <span>그룹 2 (4개)</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="info-panel">
+            <h3>📊 수목 현황 통계</h3>
+            <div class="stats">
+                <div class="stat-item">
+                    <span class="stat-number">26</span>
+                    <span class="stat-label">총 수목 수</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number">2</span>
+                    <span class="stat-label">조사 지역</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number">100%</span>
+                    <span class="stat-label">조사 완료율</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+    <script>
+        // 수목 좌표 데이터
+        const treeLocations = [
+            // 그룹 1 (경상북도 포항시 지역)
+            { lat: 35.67838614, lng: 129.28898061, group: 1 },
+            { lat: 35.67846685, lng: 129.28897261, group: 1 },
+            { lat: 35.6785571, lng: 129.28899766, group: 1 },
+            { lat: 35.67862229, lng: 129.28897562, group: 1 },
+            { lat: 35.67863431, lng: 129.28896964, group: 1 },
+            { lat: 35.67867358, lng: 129.28899096, group: 1 },
+            { lat: 35.67872026, lng: 129.28902663, group: 1 },
+            { lat: 35.67875361, lng: 129.28904187, group: 1 },
+            { lat: 35.67877521, lng: 129.28902563, group: 1 },
+            { lat: 35.67882162, lng: 129.28906079, group: 1 },
+            { lat: 35.67883738, lng: 129.28901396, group: 1 },
+            { lat: 35.6788581, lng: 129.28905054, group: 1 },
+            { lat: 35.67888425, lng: 129.28905186, group: 1 },
+            { lat: 35.67925283, lng: 129.28910395, group: 1 },
+            { lat: 35.67936431, lng: 129.28911477, group: 1 },
+            { lat: 35.67951885, lng: 129.28913734, group: 1 },
+            { lat: 35.67962592, lng: 129.28914875, group: 1 },
+            { lat: 35.68003525, lng: 129.28911512, group: 1 },
+            { lat: 35.68013852, lng: 129.28918596, group: 1 },
+            { lat: 35.68026214, lng: 129.28916974, group: 1 },
+            { lat: 35.68020013, lng: 129.28914873, group: 1 },
+            { lat: 35.68029537, lng: 129.2891675, group: 1 },
+            
+            // 그룹 2 (다른 지역)
+            { lat: 35.41058583, lng: 129.25773439, group: 2 },
+            { lat: 35.41054981, lng: 129.25769952, group: 2 },
+            { lat: 35.41053115, lng: 129.25768682, group: 2 },
+            { lat: 35.41052619, lng: 129.25763115, group: 2 }
+        ];
+
+        // 지도 초기화
+        const map = L.map('map').setView([35.55, 129.27], 11);
+
+        // 지도 타일 레이어 추가
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+
+        // 수목 마커 추가
+        treeLocations.forEach((location, index) => {
+            const color = location.group === 1 ? '#2E8B57' : '#FF6347';
+            const groupName = location.group === 1 ? '그룹 1' : '그룹 2';
+            
+            // 커스텀 아이콘 생성
+            const treeIcon = L.divIcon({
+                className: 'custom-tree-marker',
+                html: `<div style="background-color: ${color}; width: 20px; height: 20px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 5px rgba(0,0,0,0.3);"></div>`,
+                iconSize: [20, 20],
+                iconAnchor: [10, 10]
+            });
+
+            // 마커 생성 및 지도에 추가
+            const marker = L.marker([location.lat, location.lng], { icon: treeIcon })
+                .addTo(map)
+                .bindPopup(`
+                    <div style="text-align: center;">
+                        <h4 style="margin: 0 0 10px 0; color: ${color};">🌳 수목 #${index + 1}</h4>
+                        <p style="margin: 5px 0;"><strong>분류:</strong> ${groupName}</p>
+                        <p style="margin: 5px 0;"><strong>위도:</strong> ${location.lat.toFixed(8)}</p>
+                        <p style="margin: 5px 0;"><strong>경도:</strong> ${location.lng.toFixed(8)}</p>
+                    </div>
+                `);
+        });
+
+        // 모든 마커가 보이도록 지도 범위 조정
+        const group = new L.featureGroup(
+            treeLocations.map(location => 
+                L.marker([location.lat, location.lng])
+            )
+        );
+        map.fitBounds(group.getBounds().pad(0.1));
+
+        // 지도 컨트롤 추가
+        L.control.scale().addTo(map);
+    </script>
+</body>
+</html>
